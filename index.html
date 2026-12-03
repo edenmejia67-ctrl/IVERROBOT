@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign Glove – Live Caption</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a1c32'/%3E%3Crect x='9' y='7' width='6' height='18' rx='3' fill='%23f3f1fb'/%3E%3Crect x='17' y='11' width='6' height='14' rx='3' fill='%23ffb547'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;800&display=swap">
+<style>
+:root{
+  --night:#1a1c32; --dusk:#23264a; --edge:#3a3e70;
+  --moon:#f3f1fb; --haze:#aeb1d6;
+  --ready:#9fa8e8; --wash:#c98cff; --water:#4cc9f0; --food:#ffb547;
+  --bad:#ff8a93; --ok:#5fe0a8; --warn:#ffc65c;
+  --acc:var(--ready);
+  font-family:"Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,"Segoe UI",sans-serif;
+  color-scheme:dark;
+}
+body[data-g="READY"]{--acc:var(--ready)}
+body[data-g="WASHROOM"]{--acc:var(--wash)}
+body[data-g="DRINK WATER"]{--acc:var(--water)}
+body[data-g="FOOD"]{--acc:var(--food)}
+
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{background:var(--night);color:var(--moon);font-size:1.0625rem;line-height:1.45;min-height:100dvh;font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:3px solid var(--moon);outline-offset:3px;border-radius:4px}
+
+.app{display:grid;grid-template-columns:minmax(0,1fr) 22rem;min-height:100dvh}
+
+/* ---------- stage ---------- */
+.stage{display:grid;grid-template-rows:auto 1fr auto;gap:2.5rem;padding:clamp(1.25rem,4vw,3.5rem)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+h1{font-size:1.25rem;font-weight:800;letter-spacing:.01em}
+.pill{display:inline-flex;align-items:center;gap:.6rem;padding:.4rem .9rem;border:1.5px solid var(--edge);border-radius:99px;font-weight:600}
+.pill i{width:.7rem;height:.7rem;border-radius:50%;background:var(--haze)}
+.pill[data-s=wait] i{background:var(--warn)}
+.pill[data-s=live] i{background:var(--ok);animation:pulse 1.6s ease-out infinite}
+.pill[data-s=err] i{background:var(--bad)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgb(95 224 168/.6)}100%{box-shadow:0 0 0 .7rem rgb(95 224 168/0)}}
+
+/* caption: the spoken phrase is the hero */
+.caption{align-self:center;border-left:.6rem solid var(--acc);padding:.25rem 0 .25rem clamp(1rem,3vw,2.25rem);transition:border-color .3s}
+.said{font-size:clamp(2.6rem,7.4vw,6.75rem);font-weight:800;line-height:1.02;letter-spacing:-.025em;text-wrap:balance;max-width:14ch}
+.said.idle{color:var(--haze);font-weight:600}
+.said.swap{animation:swap .28s ease-out}
+@keyframes swap{from{opacity:0;transform:translateY(.6rem)}to{opacity:1;transform:none}}
+.meta{display:flex;flex-wrap:wrap;gap:.4rem 1.75rem;margin-top:1.5rem;color:var(--haze);font-size:1.0625rem}
+.meta b{color:var(--moon);font-weight:600}
+.vstate{display:inline-flex;align-items:center;gap:.55rem}
+.bars{display:inline-flex;align-items:flex-end;gap:2px;height:1rem}
+.bars span{width:3px;height:30%;background:var(--acc);border-radius:2px}
+.vstate.on .bars span{animation:eq .7s ease-in-out infinite alternate}
+.vstate.on .bars span:nth-child(2){animation-delay:.15s}
+.vstate.on .bars span:nth-child(3){animation-delay:.3s}
+@keyframes eq{to{height:100%}}
+
+/* fingers + key */
+.lower{display:grid;grid-template-columns:auto minmax(0,26rem);gap:2rem 3.5rem;align-items:end}
+.hands{display:flex;gap:1.75rem}
+.finger{display:flex;flex-direction:column;align-items:center;gap:.5rem;color:var(--haze);transition:opacity .3s}
+.finger svg{width:7.5rem;height:auto;overflow:visible}
+.finger rect{fill:currentColor;stroke:var(--night);stroke-width:3}
+.finger[data-bent="1"]{color:var(--acc)}
+.dead .finger{opacity:.4}
+.j{transform-origin:50px 168px;transition:transform .32s cubic-bezier(.3,.7,.3,1)}
+.j2{transform-origin:50px 114px}
+.j3{transform-origin:50px 64px}
+.finger[data-bent="1"] .j1{transform:rotate(50deg)}
+.finger[data-bent="1"] .j2{transform:rotate(65deg)}
+.finger[data-bent="1"] .j3{transform:rotate(45deg)}
+.finger figcaption{text-align:center;line-height:1.25}
+.finger figcaption b{display:block;font-weight:600;color:var(--moon)}
+
+table.key{width:100%;border-collapse:collapse}
+.key th,.key td{padding:.7rem .9rem;text-align:left;border-bottom:1px solid var(--edge)}
+.key thead th{color:var(--haze);font-weight:400;font-size:.95rem}
+.key tbody th{font-weight:400}
+.key td{font-weight:600}
+.key tbody tr{box-shadow:inset 0 0 0 0 var(--acc);transition:background .25s}
+.key tbody tr.on{background:color-mix(in srgb,var(--acc) 22%,transparent);box-shadow:inset .3rem 0 0 0 var(--acc)}
+.key tbody tr.on th{color:var(--moon)}
+
+/* ---------- side ---------- */
+.side{background:var(--dusk);border-left:1.5px solid var(--edge);padding:1.5rem;display:flex;flex-direction:column;gap:1.75rem}
+.side section{display:flex;flex-direction:column;gap:.8rem}
+.side section+section{padding-top:1.5rem;border-top:1.5px solid var(--edge)}
+h2{font-size:1rem;font-weight:800;color:var(--haze)}
+.btn{font:inherit;font-weight:700;min-height:2.9rem;padding:.55rem 1rem;border-radius:.6rem;border:2px solid var(--moon);background:transparent;color:var(--moon);cursor:pointer}
+.btn:hover:not(:disabled){background:rgb(243 241 251/.1)}
+.btn.pri{background:var(--moon);color:var(--night)}
+.btn.pri:hover:not(:disabled){background:#fff}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;gap:.6rem;flex-wrap:wrap}
+.row .btn{flex:1}
+.err{color:var(--bad);font-weight:600}
+dl.stat{display:grid;grid-template-columns:auto 1fr;gap:.35rem 1rem}
+dl.stat dt{color:var(--haze)}
+dl.stat dd{text-align:right;font-weight:600;overflow-wrap:anywhere}
+.hint{color:var(--haze);font-size:.95rem}
+label.f{display:flex;flex-direction:column;gap:.3rem;font-weight:600}
+label.f span{display:flex;justify-content:space-between}
+label.f span em{font-style:normal;font-weight:400;color:var(--haze)}
+select{font:inherit;min-height:2.75rem;padding:.4rem .6rem;border-radius:.5rem;border:2px solid var(--edge);background:var(--night);color:var(--moon);width:100%}
+input[type=range]{width:100%;accent-color:var(--acc);height:1.75rem}
+.sw{display:flex;align-items:center;gap:.75rem;font-weight:600;cursor:pointer;min-height:2.75rem}
+.sw input{width:1.5rem;height:1.5rem;accent-color:var(--acc)}
+details summary{cursor:pointer;color:var(--haze);font-weight:600;min-height:2.25rem;display:flex;align-items:center}
+#log{margin-top:.5rem;max-height:10rem;overflow:auto;font:.8rem/1.35 ui-monospace,Consolas,monospace;color:var(--haze);background:var(--night);border-radius:.4rem;padding:.5rem;white-space:pre-wrap}
+
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}
+  .side{border-left:0;border-top:1.5px solid var(--edge)}
+  .stage{gap:2rem}
+  .lower{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body data-g="">
+<div class="app">
+
+  <main class="stage" id="stage">
+    <header class="top">
+      <h1>Sign Glove</h1>
+      <div class="pill" id="pill" data-s="off" role="status"><i></i><span id="pilltxt">Not connected</span></div>
+    </header>
+
+    <section class="caption" aria-label="Recognized gesture">
+      <p class="said idle" id="said" aria-live="polite" aria-atomic="true">Connect the glove to begin</p>
+      <div class="meta">
+        <span>Gesture <b id="gname">none yet</b></span>
+        <span class="vstate" id="vstate"><span class="bars" aria-hidden="true"><span></span><span></span><span></span></span><span id="vtxt">Not spoken yet</span></span>
+      </div>
+    </section>
+
+    <div class="lower dead" id="lower">
+      <div class="hands">
+        <figure class="finger" id="fg0" data-bent="0"><figcaption><b>Flex 1</b><span id="ft0">No signal</span></figcaption></figure>
+        <figure class="finger" id="fg1" data-bent="0"><figcaption><b>Flex 2</b><span id="ft1">No signal</span></figcaption></figure>
+      </div>
+      <table class="key" id="key">
+        <thead><tr><th scope="col">Fingers</th><th scope="col">Says</th></tr></thead>
+        <tbody>
+          <tr data-g="READY"><th scope="row">Both straight</th><td>Ready</td></tr>
+          <tr data-g="WASHROOM"><th scope="row">Flex 1 bent</th><td>I need to use the washroom</td></tr>
+          <tr data-g="DRINK WATER"><th scope="row">Flex 2 bent</th><td>I need water</td></tr>
+          <tr data-g="FOOD"><th scope="row">Both bent</th><td>I am hungry</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <aside class="side">
+    <section aria-labelledby="h-conn">
+      <h2 id="h-conn">Glove connection</h2>
+      <button class="btn pri" id="connect" type="button">Connect ESP32</button>
+      <dl class="stat">
+        <dt>Serial port</dt><dd id="sPort">Closed</dd>
+        <dt>Data</dt><dd id="sData">None</dd>
+      </dl>
+      <p class="err" id="err" role="alert" hidden></p>
+    </section>
+
+    <section aria-labelledby="h-read">
+      <h2 id="h-read">Readings</h2>
+      <dl class="stat">
+        <dt>Flex 1</dt><dd id="r1">–</dd>
+        <dt>Flex 2</dt><dd id="r2">–</dd>
+        <dt>Finger 1</dt><dd id="f1">–</dd>
+        <dt>Finger 2</dt><dd id="f2">–</dd>
+        <dt>Last command</dt><dd id="lastcmd">–</dd>
+      </dl>
+      <p class="hint" id="age">The glove sends sensor values every 5 seconds.</p>
+    </section>
+
+    <section aria-labelledby="h-voice">
+      <h2 id="h-voice">Voice</h2>
+      <label class="sw"><input type="checkbox" id="on" checked> Speak gestures aloud</label>
+      <label class="f">Voice <select id="voice"></select></label>
+      <label class="f"><span>Speed <em id="rateV"></em></span><input type="range" id="rate" min="0.5" max="1.5" step="0.1" value="1"></label>
+      <label class="f"><span>Volume <em id="volV"></em></span><input type="range" id="vol" min="0" max="1" step="0.05" value="1"></label>
+      <div class="row">
+        <button class="btn" id="repeat" type="button" disabled>Repeat last</button>
+        <button class="btn" id="test" type="button">Test voice</button>
+      </div>
+      <p class="hint" id="vnote" hidden></p>
+    </section>
+
+    <section>
+      <details>
+        <summary>Serial log</summary>
+        <pre id="log" aria-label="Recent serial lines"></pre>
+      </details>
+    </section>
+  </aside>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+const PHRASES = {'READY':'Ready','WASHROOM':'I need to use the washroom','DRINK WATER':'I need water','FOOD':'I am hungry'};
+const LABELS  = {'READY':'Ready','WASHROOM':'Washroom','DRINK WATER':'Drink water','FOOD':'Food'};
+const BENDS   = {'READY':[0,0],'WASHROOM':[1,0],'DRINK WATER':[0,1],'FOOD':[1,1]};
+const SILENT_AFTER = 12; // seconds; glove reports every 5 s
+
+const $ = id => document.getElementById(id);
+const st = {port:null, reader:null, closing:false, rx:false, lastRx:0, reportAt:0,
+            gesture:null, first:true, lastPhrase:null, utt:0};
+
+/* ---------- finger drawings ---------- */
+const FINGER = `<svg viewBox="0 0 190 205" aria-hidden="true">
+  <g class="j j1"><rect x="34" y="106" width="32" height="68" rx="16"/>
+    <g class="j j2"><rect x="35" y="58" width="30" height="58" rx="15"/>
+      <g class="j j3"><rect x="36" y="14" width="28" height="52" rx="14"/></g></g></g>
+  <rect x="4" y="168" width="92" height="30" rx="15"/>
+</svg>`;
+[0,1].forEach(i => $('fg'+i).insertAdjacentHTML('afterbegin', FINGER));
+
+/* ---------- saved settings ---------- */
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem('signglove') || '{}'); } catch (e) {}
+function persist() {
+  try { localStorage.setItem('signglove', JSON.stringify({on:$('on').checked, voice:$('voice').value, rate:$('rate').value, vol:$('vol').value})); } catch (e) {}
+}
+if (saved.on === false) $('on').checked = false;
+if (saved.rate) $('rate').value = saved.rate;
+if (saved.vol)  $('vol').value  = saved.vol;
+
+/* ---------- UI helpers ---------- */
+function err(msg) { const e = $('err'); e.textContent = msg; e.hidden = !msg; }
+function pill(state, text) { $('pill').dataset.s = state; $('pilltxt').textContent = text; }
+function time() { return new Date().toLocaleTimeString(); }
+function log(line) {
+  const l = $('log'); l.textContent += line + '\n';
+  const rows = l.textContent.split('\n'); if (rows.length > 80) l.textContent = rows.slice(-60).join('\n');
+  l.scrollTop = l.scrollHeight;
+}
+function setFinger(i, bent) {
+  $('fg'+i).dataset.bent = bent ? '1' : '0';
+  $('ft'+i).textContent = bent ? 'Bent' : 'Straight';
+  $('f'+(i+1)).textContent = bent ? 'Bent' : 'Straight';
+}
+function live(on) { $('lower').classList.toggle('dead', !on); }
+
+function renderGesture() {
+  const g = st.gesture, said = $('said');
+  document.body.dataset.g = g || '';
+  if (!g) {
+    said.className = 'said idle';
+    said.textContent = st.port ? 'Waiting for the glove' : 'Connect the glove to begin';
+    $('gname').textContent = 'none yet';
+    document.querySelectorAll('#key tbody tr').forEach(r => r.classList.remove('on'));
+    return;
+  }
+  said.className = 'said';
+  said.textContent = PHRASES[g];
+  void said.offsetWidth; said.classList.add('swap');
+  $('gname').textContent = LABELS[g];
+  document.querySelectorAll('#key tbody tr').forEach(r => r.classList.toggle('on', r.dataset.g === g));
+  BENDS[g].forEach((b, i) => setFinger(i, b));
+  live(true);
+}
+
+/* ---------- speech ---------- */
+const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
+let voices = [];
+
+function loadVoices() {
+  if (!synth) return;
+  voices = synth.getVoices().slice().sort((a, b) =>
+    (b.lang.startsWith('en') - a.lang.startsWith('en')) || a.name.localeCompare(b.name));
+  const sel = $('voice'), keep = sel.value || saved.voice;
+  sel.innerHTML = '';
+  if (!voices.length) { sel.add(new Option('Browser default', '')); return; }
+  voices.forEach(v => sel.add(new Option(`${v.name} (${v.lang})`, v.voiceURI)));
+  if (keep && voices.some(v => v.voiceURI === keep)) sel.value = keep;
+  else { const d = voices.find(v => v.default && v.lang.startsWith('en')) || voices[0]; sel.value = d.voiceURI; }
+}
+
+function setVoiceState(text, speaking) { $('vtxt').textContent = text; $('vstate').classList.toggle('on', !!speaking); }
+
+function say(text) {
+  if (!synth) return;
+  synth.cancel();
+  const id = ++st.utt, u = new SpeechSynthesisUtterance(text);
+  const v = voices.find(v => v.voiceURI === $('voice').value);
+  if (v) { u.voice = v; u.lang = v.lang; }
+  u.rate = +$('rate').value;
+  u.volume = +$('vol').value;
+  u.onstart = () => { if (id === st.utt) setVoiceState('Speaking', true); };
+  u.onend = () => { if (id === st.utt) setVoiceState('Spoken aloud', false); };
+  u.onerror = ev => {
+    if (id !== st.utt) return;
+    setVoiceState('Not spoken', false);
+    if (ev.error && ev.error !== 'canceled' && ev.error !== 'interrupted')
+      err('Speech failed (' + ev.error + '). Press Test voice once to unlock audio.');
+  };
+  synth.speak(u);
+}
+
+function speakGesture(g) {
+  st.lastPhrase = PHRASES[g];
+  $('repeat').disabled = false;
+  if (!synth) return;
+  if (!$('on').checked) { setVoiceState('Speech is off', false); return; }
+  say(st.lastPhrase);
+}
+
+/* ---------- serial protocol ---------- */
+function onGesture(g, isEvent) {
+  const first = st.first; st.first = false;
+  if (g === st.gesture) return;       // no repeats while the position is held
+  st.gesture = g;
+  renderGesture();
+  if (!isEvent) return;               // periodic report echo: sync display only
+  if (first && g === 'READY') return; // boot / connect state is never spoken
+  speakGesture(g);
+}
+
+function handle(line) {
+  st.lastRx = Date.now();
+  if (!st.rx) { st.rx = true; renderConn(); if (!st.gesture) renderGesture(); }
+  log(line);
+  let m;
+  if ((m = line.match(/^(GESTURE|COMMAND)\s*:\s*(.+)$/i))) {
+    const g = m[2].trim().toUpperCase().replace(/\s+/g, ' ');
+    if (!(g in PHRASES)) return;
+    $('lastcmd').textContent = m[1].toUpperCase() + ': ' + g + ' (' + time() + ')';
+    onGesture(g, m[1].toUpperCase() === 'GESTURE');
+  } else if ((m = line.match(/^FLEX\s*([12])\s*:\s*(-?\d+)/i))) {
+    $('r' + m[1]).textContent = m[2];
+    st.reportAt = Date.now();
+  } else if ((m = line.match(/^FINGER\s*([12])\s*:\s*(BENT|STRAIGHT)/i))) {
+    setFinger(+m[1] - 1, m[2].toUpperCase() === 'BENT');
+    live(true);
+  }
+}
+
+function renderConn() {
+  if (!st.port) {
+    pill('off', 'Not connected');
+    $('sPort').textContent = 'Closed'; $('sData').textContent = 'None';
+    $('connect').textContent = 'Connect ESP32';
+    return;
+  }
+  $('connect').textContent = 'Disconnect';
+  $('sPort').textContent = 'Open at 115200 baud';
+  if (!st.rx) { pill('wait', 'Port open, waiting for data'); $('sData').textContent = 'Waiting'; return; }
+  const age = (Date.now() - st.lastRx) / 1000;
+  if (age > SILENT_AFTER) { pill('wait', 'Port open, no data'); $('sData').textContent = 'Silent for ' + Math.floor(age) + ' s'; }
+  else { pill('live', 'Receiving from ESP32'); $('sData').textContent = 'Receiving'; }
+}
+
+setInterval(() => {
+  if (st.port) renderConn();
+  if (st.reportAt) $('age').textContent = 'Sensor values from ' + Math.max(0, Math.round((Date.now() - st.reportAt) / 1000)) + ' s ago. The glove sends them every 5 seconds.';
+}, 1000);
+
+async function readLoop(port) {
+  const dec = new TextDecoder();
+  let buf = '', ended = false, lost = null;
+  try {
+    while (port.readable && !st.closing && !ended) {
+      st.reader = port.readable.getReader();
+      try {
+        for (;;) {
+          const {value, done} = await st.reader.read();
+          if (done) { ended = true; break; }
+          buf += dec.decode(value, {stream: true});
+          let i;
+          while ((i = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, i).replace(/\r/g, '').trim();
+            buf = buf.slice(i + 1);
+            if (line) handle(line);
+          }
+          if (buf.length > 2000) buf = ''; // junk guard (e.g. boot noise without newlines)
+        }
+      } catch (e) {
+        if (!st.closing && !port.readable) lost = e; // fatal; non-fatal errors just retry
+      } finally {
+        st.reader.releaseLock(); st.reader = null;
+      }
+    }
+  } finally {
+    try { await port.close(); } catch (e) {}
+    st.port = null; st.closing = false; st.rx = false; st.gesture = null; st.first = true;
+    if (synth) synth.cancel();
+    live(false); renderGesture(); renderConn();
+    setVoiceState(st.lastPhrase ? 'Not spoken' : 'Not spoken yet', false);
+    if (lost) err('Glove disconnected. Check the USB cable, then press Connect ESP32.');
+  }
+}
+
+async function connect() {
+  err('');
+  if (!('serial' in navigator)) { err('This browser has no Web Serial. Open this page in Chrome or Edge on a desktop.'); return; }
+  let port;
+  try { port = await navigator.serial.requestPort(); }
+  catch (e) { err(e.name === 'NotFoundError' ? 'No port chosen. Pick the ESP32 in the browser dialog.' : 'Port request failed: ' + e.message); return; }
+  try { await port.open({baudRate: 115200}); }
+  catch (e) { err('Could not open the port: ' + e.message + '. Close the Arduino Serial Monitor or any other app using it.'); return; }
+  st.port = port; st.rx = false; st.first = true; st.gesture = null; st.lastRx = Date.now();
+  renderGesture(); renderConn();
+  readLoop(port);
+}
+
+async function disconnect() {
+  st.closing = true;
+  try { if (st.reader) await st.reader.cancel(); } catch (e) {}
+}
+
+/* ---------- wiring ---------- */
+$('connect').addEventListener('click', () => st.port ? disconnect() : connect());
+$('repeat').addEventListener('click', () => { if (st.lastPhrase) say(st.lastPhrase); });
+$('test').addEventListener('click', () => say('Voice check. This is how the glove will sound.'));
+$('on').addEventListener('change', () => { persist(); if (!$('on').checked && synth) { synth.cancel(); setVoiceState('Speech is off', false); } });
+$('voice').addEventListener('change', persist);
+$('rate').addEventListener('input', () => { $('rateV').textContent = (+$('rate').value).toFixed(1) + 'x'; persist(); });
+$('vol').addEventListener('input', () => { $('volV').textContent = Math.round($('vol').value * 100) + '%'; persist(); });
+$('rateV').textContent = (+$('rate').value).toFixed(1) + 'x';
+$('volV').textContent = Math.round($('vol').value * 100) + '%';
+
+if (!synth) {
+  ['on','voice','rate','vol','repeat','test'].forEach(id => $(id).disabled = true);
+  $('vnote').hidden = false; $('vnote').textContent = 'This browser has no speech synthesis.';
+} else {
+  loadVoices();
+  synth.addEventListener('voiceschanged', loadVoices);
+}
+if (!('serial' in navigator)) {
+  $('connect').disabled = true;
+  err('Web Serial is not supported here. Use Chrome or Edge on a desktop computer.');
+}
+renderGesture(); renderConn();
+})();
+</script>
+</body>
+</html>
